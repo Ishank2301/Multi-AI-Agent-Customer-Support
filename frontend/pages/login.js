@@ -173,7 +173,7 @@ export default function LoginPage() {
 
           <div className="mt-4 text-center">
             <p className="text-slate-500 text-xs">
-              Demo: admin@techmart.com / admin123
+              Use your own account or register to try the demo.
             </p>
           </div>
         </div>

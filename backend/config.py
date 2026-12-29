@@ -3,6 +3,7 @@ TechMart AI Customer Support — Configuration
 """
 
 import os
+import secrets
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -58,10 +59,9 @@ class Settings:
     )
 
           
-    SECRET_KEY: str = os.getenv(
-        "SECRET_KEY", "techmart-super-secret-key-change-in-production-2024"
-    )
-
+    # A local session may use an ephemeral key. Production deployments must
+    # configure one stable value shared by all workers and restarts.
+    SECRET_KEY: str = os.getenv("SECRET_KEY", "").strip() or secrets.token_urlsafe(48)
     ALGORITHM: str = "HS256"
 
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(

@@ -8,14 +8,16 @@ A FastAPI + Next.js customer support platform that routes customer messages to s
 
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Next.js](https://img.shields.io/badge/Next.js-14-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![FAISS](https://img.shields.io/badge/FAISS-Vector%20Search-4B8BBE)](https://github.com/facebookresearch/faiss)
 [![Sentence Transformers](https://img.shields.io/badge/Sentence--Transformers-MiniLM--L6--v2-FFB000)](https://www.sbert.net/)
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)](https://www.sqlalchemy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#license)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 
-**[Live Demo →](https://techmart-ai-support.vercel.app/)**
+**[Live Demo](https://techmart-ai-support.vercel.app/)** · [API health](https://techmart-ai-backend-bevi.onrender.com/api/health)
+
+The hosted demo uses the lightweight FastAPI configuration with retrieval disabled. Allow time for a cold start on Render. Use a test account without personal or confidential information.
 
 </div>
 
@@ -89,7 +91,7 @@ The frontend is deployed at **[techmart-ai-support.vercel.app](https://techmart-
 - ✅ Configurable LLM provider — Groq, OpenAI, or local Ollama (OpenAI-compatible client)
 - ✅ Graceful "mock mode" fallback with templated responses when no LLM key is set
 - ✅ SQLite by default, swappable to PostgreSQL via `DATABASE_URL`
-- ✅ Deployable to Render via `render.yaml`
+- ✅ Render deployment instructions in `DEPLOYMENT.md`
 
 ---
 
@@ -187,7 +189,7 @@ sequenceDiagram
 |---|---|---|
 | Language | Python 3.11+, JavaScript (ES6+) | Backend and frontend implementation |
 | Backend Framework | FastAPI 0.115, Uvicorn (standard) | Async REST API server |
-| Frontend Framework | Next.js 14 (Pages Router), React 18 | Chat UI, auth pages |
+| Frontend Framework | Next.js 16 (Pages Router), React 18 | Chat UI, auth pages |
 | Styling | Tailwind CSS 3.4 | Frontend styling |
 | LLM Providers | Groq (`llama-3.1-8b-instant` default), OpenAI, Ollama | Response generation, via `AsyncOpenAI`-compatible client |
 | Embeddings | `sentence-transformers` (`all-MiniLM-L6-v2`) | Text-to-vector embedding for RAG |
@@ -198,7 +200,7 @@ sequenceDiagram
 | Email | SendGrid HTTP API (primary), SMTP (fallback) | Ticket & escalation notifications |
 | Messaging | Twilio (`twilio` SDK) | WhatsApp notifications |
 | Language Detection | `langdetect`, Unicode range heuristics | Multi-language response matching |
-| Deployment (backend) | Render (`render.yaml`), Uvicorn | Backend hosting |
+| Deployment (backend) | Render, Uvicorn | Backend hosting |
 | Deployment (frontend) | Vercel (Next.js) | Frontend hosting — [live demo](https://techmart-ai-support.vercel.app/) |
 
 ---
@@ -252,7 +254,7 @@ Multi-Agent-AI-Customer-Support-Assistant-using-RAG-and-LLMs/
 ├── datasets/                        # Evaluation/sample data (banking77, sample queries/users)
 ├── setup.py                          # One-time setup: .env check, DB tables, admin user, FAISS build
 ├── requirements.txt                  # Python dependencies (pinned)
-├── render.yaml                       # Render.com deployment config
+├── DEPLOYMENT.md                     # Hosting guide
 └── README.md
 ```
 
@@ -274,14 +276,14 @@ Multi-Agent-AI-Customer-Support-Assistant-using-RAG-and-LLMs/
 ### Prerequisites
 
 - Python 3.11+
-- Node.js 18+ and npm
+- Node.js 22.12+ and npm
 - A Groq, OpenAI, or local Ollama endpoint (optional — the app runs in fallback/template mode without one)
 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Mohit-1307/Multi-Agent-AI-Customer-Support-Assistant-using-RAG-and-LLMs.git
-cd Multi-Agent-AI-Customer-Support-Assistant-using-RAG-and-LLMs
+git clone https://github.com/Ishank2301/Multi-AI-Agent-Customer-Support.git
+cd Multi-AI-Agent-Customer-Support
 ```
 
 ### 2. Backend setup
@@ -297,25 +299,11 @@ pip install -r requirements.txt
 
 ### 3. Configure environment variables
 
-Create a `.env` file in the project root (see [Environment Variables](#environment-variables) for the full list):
-
-```bash
-SECRET_KEY=replace-with-a-long-random-string
-GROQ_API_KEY=your-groq-api-key
-LLM_PROVIDER=groq
-```
-
-`SECRET_KEY` is required — `backend/config.py` raises `ValueError` at import time if it isn't set.
+Copy `env.example` to `.env` in the project root. For a stable `SECRET_KEY`, generate a fresh value locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Store it in the backend environment. Leaving it blank generates a per-process key, which expires all sessions after restart. Keep provider keys on the server. Set `NEXT_PUBLIC_API_URL` on the frontend only when the API differs from `http://localhost:8000/api`.
 
 ### 4. Run the setup script
 
-This creates database tables, an admin user, and builds the FAISS index from `knowledge_base/`:
-
-```bash
-python setup.py
-```
-
-This prints the generated admin credentials and confirms the FAISS index was built.
+Run `python setup.py` to initialize the database. The script builds the index when `RAG_ENABLED=true`. To create an administrator, temporarily set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` (at least 16 characters and at most 72 UTF-8 bytes). Remove both values immediately afterwards. Re-running setup leaves existing accounts unchanged. On older installations, rotate any legacy signing key and disable or reset any previously seeded admin account before exposing the service.
 
 ### 5. Start the backend
 
@@ -329,7 +317,8 @@ uvicorn backend.main:app --reload
 
 ```bash
 cd frontend
-npm install
+npm ci
+npm run build
 npm run dev
 # App available at http://localhost:3000
 ```
@@ -340,15 +329,16 @@ npm run dev
 curl http://localhost:8000/api/health
 ```
 
-Expected response:
+Example response with retrieval disabled:
 
 ```json
 {
   "status": "ok",
   "app": "TechMart AI Support",
   "version": "1.0.0",
-  "rag_ready": true,
-  "knowledge_chunks": 128,
+  "rag_enabled": false,
+  "rag_ready": false,
+  "knowledge_chunks": 0,
   "llm_provider": "groq"
 }
 ```
@@ -708,18 +698,18 @@ console.log(chat.response);
 
 ### Backend — Render
 
-The included `render.yaml` defines a `python` web service:
+Configure a Python web service on Render with the following commands.
 
 ```yaml
 buildCommand: pip install -r requirements.txt
 startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
 ```
 
-Set the marked `sync: false` environment variables (`DATABASE_URL`, `SECRET_KEY`, `GROQ_API_KEY`, SMTP/Twilio credentials, etc.) in the Render dashboard rather than committing them.
+Set the required environment variables (`DATABASE_URL`, `SECRET_KEY`, `GROQ_API_KEY`, SMTP/Twilio credentials, etc.) in the Render dashboard rather than committing them.
 
 ### Frontend — Vercel
 
-The Next.js frontend (`frontend/`) is deployed on Vercel at [techmart-ai-support.vercel.app](https://techmart-ai-support.vercel.app/), pointing `NEXT_PUBLIC_API_URL` at the Render backend's `/api` base URL. `backend/main.py`'s CORS configuration allowlists this Vercel origin alongside the Render backend URL.
+The Next.js frontend (`frontend/`) is deployed on Vercel at [techmart-ai-support.vercel.app](https://techmart-ai-support.vercel.app/), pointing `NEXT_PUBLIC_API_URL` at the Render backend's `/api` base URL. Set `CORS_ORIGINS` on Render to the exact frontend origin without a trailing slash.
 
 Alternatively, `backend/main.py` will serve a static Next.js export from `frontend/out/` if that directory exists (`app.mount("/", StaticFiles(...))`), allowing a single-service deployment.
 
@@ -819,7 +809,7 @@ Yes. `backend/main.py` mounts a static file server at `/` if `frontend/out/` exi
 
 | Issue | Possible Cause | Solution |
 |---|---|---|
-| `ValueError: SECRET_KEY environment variable is required` on startup | `.env` missing or `SECRET_KEY` not set | Add `SECRET_KEY=<random string>` to `.env` |
+| Repeated sign-outs on restart | Missing or inconsistent signing key | Set one stable `SECRET_KEY` on all workers |
 | `rag_ready: false` in `/api/health` | FAISS index not yet built | Run `python setup.py`, or call `POST /api/admin/knowledge-base/rebuild` as an admin |
 | Chat responses are generic/templated regardless of question | No LLM provider configured, or API key invalid | Check `LLM_PROVIDER` and the matching `*_API_KEY` in `.env`; check backend logs for `LLM attempt` warnings |
 | `401 Unauthorized` on every request | Missing or expired JWT | Re-authenticate via `/api/auth/login`; confirm the frontend is sending `Authorization: Bearer <token>` |

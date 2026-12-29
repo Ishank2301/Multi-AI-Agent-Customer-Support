@@ -21,19 +21,19 @@ def step1_check_env():
 
     if not os.path.exists(".env"):
 
-        if os.path.exists(".env.example"):
+        if os.path.exists("env.example"):
 
             import shutil
 
-            shutil.copy(".env.example", ".env")
+            shutil.copy("env.example", ".env")
 
-            print("✅ Created .env from .env.example")
+            print("✅ Created .env from env.example")
 
-            print("⚠️ Please add your GROQ_API_KEY to .env before starting the server.")
+            print("⚠️ Configure SECRET_KEY in .env before running multiple workers.")
 
         else:
 
-            print("⚠️ No .env file found. Create one from .env.example")
+            print("⚠️ No .env file found. Create one from env.example")
 
     else:
 
@@ -65,46 +65,30 @@ def step2_create_database():
 
 def step3_create_admin():
 
-    print("\n👤 Creating admin user...")
+    from backend.config import settings  # Load .env before reading optional credentials.
+    email = os.getenv("BOOTSTRAP_ADMIN_EMAIL", "").strip().lower()
+    password = os.getenv("BOOTSTRAP_ADMIN_PASSWORD", "")
+    if not email and not password:
+        print("Skipping optional admin setup.")
+        return
+    if "@" not in email or len(password) < 16 or len(password.encode("utf-8")) > 72:
+        raise ValueError("Supply an admin email and at least 16 password characters (max 72 bytes).")
+    from backend.database.db import SessionLocal, User
+    from backend.api.auth import hash_password
 
+    db = SessionLocal()
     try:
-
-        from backend.database.db import SessionLocal, User
-
-        from backend.api.auth import hash_password
-
-        db = SessionLocal()
-
-        admin = db.query(User).filter(User.email == "admin@techmart.com").first()
-
-        if not admin:
-
-            admin = User(
-                name="Admin",
-                email="admin@techmart.com",
-                password_hash=hash_password("admin123"),
-                is_admin=True,
-            )
-
-            db.add(admin)
-
-            db.commit()
-
-            print("✅ Admin user created")
-
-            print("Email: admin@techmart.com")
-
-            print("Password: admin123")
-
-        else:
-
-            print("✅ Admin user already exists")
-
+        existing = db.query(User).filter(User.email == email).first()
+        if existing:
+            if not existing.is_admin:
+                raise ValueError("That address already belongs to a regular account.")
+            print("Admin account already exists. No changes made.")
+            return
+        db.add(User(name="Admin", email=email, password_hash=hash_password(password), is_admin=True))
+        db.commit()
+        print("Admin created. Remove bootstrap credentials from the environment.")
+    finally:
         db.close()
-
-    except Exception as e:
-
-        print(f"❌ User creation error: {e}")
 
 
 def step4_build_index():
@@ -405,7 +389,9 @@ def main():
 
     step3_create_admin()
 
-    step4_build_index()
+    from backend.config import settings
+    if settings.RAG_ENABLED:
+        step4_build_index()
 
     print("\n" + "=" * 60)
 
@@ -421,7 +407,7 @@ def main():
 
     print("3. Open browser → http://localhost:3000")
 
-    print("4. Login → admin@techmart.com / admin123")
+    print("4. Create a regular account on the registration page.")
 
     print("5. API docs → http://localhost:8000/docs")
 

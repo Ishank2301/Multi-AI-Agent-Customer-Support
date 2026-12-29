@@ -8,9 +8,8 @@ const nextConfig = {
     root: path.join(__dirname),
   },
 
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  // Bound static-generation workers on small CI and local build hosts.
+  experimental: { cpus: 1 },
 
   env: {
     NEXT_PUBLIC_API_URL:

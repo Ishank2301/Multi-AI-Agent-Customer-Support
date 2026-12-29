@@ -2,7 +2,7 @@
 
 # TechMart AI Support
 
-**[Live Demo](https://techmart-ai-support.vercel.app/)** · [API health](https://techmart-ai-backend-bevi.onrender.com/api/health)
+**[Live Demo](https://multi-ai-agent-customer-support.vercel.app/)** · [API health](https://multi-ai-agent-customer-support.vercel.app/api/health)
 
 The hosted demo uses the lightweight FastAPI configuration with retrieval disabled. Allow time for a cold start on Render. Use a test account without personal or confidential information.
 
@@ -69,7 +69,7 @@ Every agent answers using context retrieved from a local **FAISS** vector index 
 
 ## Live Demo
 
-The frontend is deployed at **[techmart-ai-support.vercel.app](https://techmart-ai-support.vercel.app/)**, backed by the FastAPI service on Render.
+The frontend is deployed at **[multi-ai-agent-customer-support.vercel.app](https://multi-ai-agent-customer-support.vercel.app/)**, backed by the FastAPI service on Render.
 
 ---
 
@@ -201,7 +201,7 @@ sequenceDiagram
 | Messaging | Twilio (`twilio` SDK) | WhatsApp notifications |
 | Language Detection | `langdetect`, Unicode range heuristics | Multi-language response matching |
 | Deployment (backend) | Render, Uvicorn | Backend hosting |
-| Deployment (frontend) | Vercel (Next.js) | Frontend hosting — [live demo](https://techmart-ai-support.vercel.app/) |
+| Deployment (frontend) | Vercel (Next.js) | Frontend hosting — [live demo](https://multi-ai-agent-customer-support.vercel.app/) |
 
 ---
 
@@ -694,7 +694,7 @@ console.log(chat.response);
 
 ## Deployment
 
-**Live app:** [https://techmart-ai-support.vercel.app/](https://techmart-ai-support.vercel.app/)
+**Live app:** [https://multi-ai-agent-customer-support.vercel.app/](https://multi-ai-agent-customer-support.vercel.app/)
 
 ### Backend — Render
 
@@ -709,7 +709,7 @@ Set the required environment variables (`DATABASE_URL`, `SECRET_KEY`, `GROQ_API_
 
 ### Frontend — Vercel
 
-The Next.js frontend (`frontend/`) is deployed on Vercel at [techmart-ai-support.vercel.app](https://techmart-ai-support.vercel.app/), with `NEXT_PUBLIC_API_URL` set to the HTTPS Render origin or its explicit `/api` base. Next.js forwards same-origin `/api` calls to that fixed destination. Rebuild after changing it. Keep credentials out of this variable. For direct local browser calls, set `CORS_ORIGINS` to the exact local frontend origin without a trailing slash.
+The Next.js frontend (`frontend/`) is deployed on Vercel at [multi-ai-agent-customer-support.vercel.app](https://multi-ai-agent-customer-support.vercel.app/), with `NEXT_PUBLIC_API_URL` set to the HTTPS Render origin or its explicit `/api` base. Next.js forwards same-origin `/api` calls to that fixed destination. Rebuild after changing it. Keep credentials out of this variable. For direct local browser calls, set `CORS_ORIGINS` to the exact local frontend origin without a trailing slash.
 
 Alternatively, `backend/main.py` will serve a static Next.js export from `frontend/out/` if that directory exists (`app.mount("/", StaticFiles(...))`), allowing a single-service deployment.
 
@@ -826,7 +826,7 @@ Yes. `backend/main.py` mounts a static file server at `/` if `frontend/out/` exi
 
 Built with FastAPI, Next.js, FAISS, and Sentence-Transformers.
 
-**[Live Demo](https://techmart-ai-support.vercel.app/)**
+**[Live Demo](https://multi-ai-agent-customer-support.vercel.app/)**
 
 </div>
 

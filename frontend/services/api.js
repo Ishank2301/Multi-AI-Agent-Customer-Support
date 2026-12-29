@@ -1,5 +1,5 @@
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+export const API_BASE = process.env.TECHMART_BROWSER_API || "http://localhost:8000/api";
 
 
 const getToken = () =>
@@ -36,7 +36,7 @@ async function apiFetch(endpoint, options = {}) {
 
     clearTimeout(timeout);
 
-    if (response.status === 401) {
+    if (response.status === 401 && !["/auth/login", "/auth/register"].includes(endpoint)) {
       clearToken();
 
       if (typeof window !== "undefined") window.location.href = "/login";

@@ -2,6 +2,10 @@
 
 # TechMart AI Support
 
+**[Live Demo](https://techmart-ai-support.vercel.app/)** · [API health](https://techmart-ai-backend-bevi.onrender.com/api/health)
+
+The hosted demo uses the lightweight FastAPI configuration with retrieval disabled. Allow time for a cold start on Render. Use a test account without personal or confidential information.
+
 ### Multi-Agent AI Customer Support Assistant powered by RAG and LLMs
 
 A FastAPI + Next.js customer support platform that routes customer messages to specialized AI agents, grounds every answer in a FAISS-indexed knowledge base, and tracks the full conversation lifecycle — sessions, sentiment, tickets, and escalation.
@@ -14,10 +18,6 @@ A FastAPI + Next.js customer support platform that routes customer messages to s
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)](https://www.sqlalchemy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#license)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
-
-**[Live Demo](https://techmart-ai-support.vercel.app/)** · [API health](https://techmart-ai-backend-bevi.onrender.com/api/health)
-
-The hosted demo uses the lightweight FastAPI configuration with retrieval disabled. Allow time for a cold start on Render. Use a test account without personal or confidential information.
 
 </div>
 
@@ -709,7 +709,7 @@ Set the required environment variables (`DATABASE_URL`, `SECRET_KEY`, `GROQ_API_
 
 ### Frontend — Vercel
 
-The Next.js frontend (`frontend/`) is deployed on Vercel at [techmart-ai-support.vercel.app](https://techmart-ai-support.vercel.app/), pointing `NEXT_PUBLIC_API_URL` at the Render backend's `/api` base URL. Set `CORS_ORIGINS` on Render to the exact frontend origin without a trailing slash.
+The Next.js frontend (`frontend/`) is deployed on Vercel at [techmart-ai-support.vercel.app](https://techmart-ai-support.vercel.app/), with `NEXT_PUBLIC_API_URL` set to the HTTPS Render origin or its explicit `/api` base. Next.js forwards same-origin `/api` calls to that fixed destination. Rebuild after changing it. Keep credentials out of this variable. For direct local browser calls, set `CORS_ORIGINS` to the exact local frontend origin without a trailing slash.
 
 Alternatively, `backend/main.py` will serve a static Next.js export from `frontend/out/` if that directory exists (`app.mount("/", StaticFiles(...))`), allowing a single-service deployment.
 

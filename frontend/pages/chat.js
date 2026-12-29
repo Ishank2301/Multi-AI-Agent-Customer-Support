@@ -1,3 +1,4 @@
+import { API_BASE } from "../services/api";
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/router";
@@ -3326,9 +3327,7 @@ export default function ChatPage() {
 
                   if (confirmed) {
                     try {
-                      const apiUrl =
-                        process.env.NEXT_PUBLIC_API_URL ||
-                        "http://localhost:8000/api";
+                      const apiUrl = API_BASE;
 
                       const token = localStorage.getItem("techmart_token");
 

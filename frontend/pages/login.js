@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/router";
 import Head from "next/head";
 import Link from "next/link";
-import { authAPI } from "../services/api";
+import { authAPI, systemAPI } from "../services/api";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -13,6 +13,21 @@ export default function LoginPage() {
   const [error, setError] = useState("");
 
   const [loading, setLoading] = useState(false);
+  const [connection, setConnection] = useState("Checking support service…");
+
+  useEffect(() => {
+    let active = true;
+    systemAPI.health().then((info) => {
+      if (!active) return;
+      if (info.status !== "ok") throw Error("Service unavailable");
+      setConnection(info.database === "connected"
+        ? "Service and database connected"
+        : "Service online · storage unconfirmed");
+    }).catch(() => {
+      if (active) setConnection("Service unavailable. Wait a moment and reload.");
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (authAPI.isLoggedIn()) router.push("/chat");
@@ -74,6 +89,9 @@ export default function LoginPage() {
 
             <p className="text-slate-400 text-sm mt-1">
               Sign in to your account
+            </p>
+            <p role="status" className="text-slate-300 text-xs mt-2">
+              {connection}
             </p>
           </div>
 

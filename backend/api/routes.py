@@ -1036,12 +1036,20 @@ async def archive_all_sessions(
 
 
 @router.get("/health", tags=["System"])
-async def health_check():
+def health_check(db: Session = Depends(get_db)):
+    # Force a real round trip and verify the application schema without reading rows.
+    from sqlalchemy.exc import SQLAlchemyError
+    try:
+        db.query(User.id).filter(False).first()
+        db.query(ChatSession.id).filter(False).first()
+    except SQLAlchemyError:
+        raise HTTPException(503, "Database not ready") from None
 
     retriever = get_retriever()
 
     return {
         "status": "ok",
+        "database": "connected",
         "app": settings.APP_NAME,
         "version": settings.APP_VERSION,
         "rag_enabled": settings.RAG_ENABLED,

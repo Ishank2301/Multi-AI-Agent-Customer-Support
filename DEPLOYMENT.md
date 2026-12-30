@@ -51,7 +51,7 @@ If you use a larger backend instance, set `RAG_ENABLED=true` and `RAG_BUILD_ON_S
 ## Deploy the frontend (Vercel)
 
 1. Import the repository in Vercel.
-2. Either keep the repository root or set **Root Directory** to `frontend`. The repository root is an npm workspace. Its Vercel configuration runs `npm ci` and `npm run build` and reads `frontend/.next`. For a standalone frontend checkout use Next.js auto-detection and the standard `.next` output. Remove obsolete custom dashboard build overrides if they conflict with the selected directory.
+2. Either keep the repository root or set **Root Directory** to `frontend`. The two layouts use independent install roots. Its Vercel configuration runs `npm ci` and `npm run build` and reads `frontend/.next`. For a standalone frontend checkout use Next.js auto-detection and the standard `.next` output. Remove obsolete custom dashboard build overrides if they conflict with the selected directory.
 3. Add this environment variable, using the deployed backend URL:
 
    ```text
@@ -61,9 +61,9 @@ If you use a larger backend instance, set `RAG_ENABLED=true` and `RAG_BUILD_ON_S
 4. Set the API base in Production, Preview and Development, using the appropriate HTTPS backend for each environment. The canonical repository's Vercel production build falls back to its existing Render API when no variable is provided. Forks and previews never select that fallback. A local build with no API setting uses the local FastAPI server. Next.js proxies HTTPS requests through `/api`. The API base is public. Keep credentials out of it.
 5. Copy the Vercel URL into the backend's `CORS_ORIGINS`, then redeploy the backend.
 
-## Check the workspace build
+## Check the root build
 
-Use Node.js 22 or 24. From the repository root run `npm ci`, `npm test`, `npm run build` and `npm start`. Open the sign-in page and check `/api/health` when using an HTTPS backend. Keep the root and standalone frontend lockfiles in sync when updating dependencies.
+Use Node.js 22 or 24. From the repository root run `npm ci`, `npm test`, `npm run build` and `npm start`. Open the sign-in page and check `/api/health` when using an HTTPS backend. Keep both package manifests and lockfiles in sync when updating dependencies. The root scripts use the frontend directory explicitly, so Vercel projects with their root set to frontend can continue installing there independently.
 
 ## Post-deployment checks
 

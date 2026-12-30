@@ -1,16 +1,21 @@
 {
   "name": "techmart-web",
   "private": true,
-  "workspaces": [
-    "frontend"
-  ],
   "scripts": {
-    "build": "npm run build --workspace frontend",
-    "dev": "npm run dev --workspace frontend",
-    "start": "npm run start --workspace frontend",
+    "build": "npm --prefix frontend run build",
+    "dev": "npm --prefix frontend run dev",
+    "start": "npm --prefix frontend run start",
     "test": "node --test frontend/next-config.test.cjs"
   },
   "dependencies": {
-    "next": "^16.2.10"
-  }
+    "next": "^16.2.10",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.17",
+    "postcss": "^8.4.35",
+    "tailwindcss": "^3.4.1"
+  },
+  "version": "1.0.0"
 }

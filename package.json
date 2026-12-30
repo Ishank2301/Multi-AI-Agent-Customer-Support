@@ -1,0 +1,16 @@
+{
+  "name": "techmart-web",
+  "private": true,
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace frontend",
+    "dev": "npm run dev --workspace frontend",
+    "start": "npm run start --workspace frontend",
+    "test": "node --test frontend/next-config.test.cjs"
+  },
+  "dependencies": {
+    "next": "^16.2.10"
+  }
+}

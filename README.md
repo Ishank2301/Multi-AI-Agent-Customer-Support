@@ -8,7 +8,7 @@ The hosted demo uses the lightweight FastAPI configuration with retrieval disabl
 
 ### Multi-Agent AI Customer Support Assistant powered by RAG and LLMs
 
-A FastAPI + Next.js customer support platform that routes customer messages to specialized AI agents, grounds every answer in a FAISS-indexed knowledge base, and tracks the full conversation lifecycle — sessions, sentiment, tickets, and escalation.
+A FastAPI + Next.js customer support platform that routes customer messages to specialized AI agents, can retrieve context from a configured FAISS index, and tracks the full conversation lifecycle — sessions, sentiment, tickets, and escalation.
 
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
@@ -22,6 +22,15 @@ A FastAPI + Next.js customer support platform that routes customer messages to s
 </div>
 
 ---
+
+## Next-stage engineering plan
+
+[Engineering roadmap](ROADMAP.md) · Planned work and release checks
+
+1. **Harden** — Distinguish generated replies, missing evidence and provider outages.
+2. **Deliver** — Make the Vercel proxy and Render API reproducible in CI.
+3. **Measure** — Evaluate routing, citation accuracy and provider cost together.
+4. **Expand** — Use reviewed feedback to improve escalation and knowledge coverage.
 
 ## Table of Contents
 
@@ -54,7 +63,7 @@ A FastAPI + Next.js customer support platform that routes customer messages to s
 
 TechMart AI Support is a customer support system built for a fictional electronics retailer, **TechMart Electronics**. Rather than a single monolithic chatbot prompt, it splits support work across five specialized agents (Billing, Technical, Product, Complaint, FAQ), each with its own system prompt, domain rules, and preferred knowledge-base sources.
 
-Every agent answers using context retrieved from a local **FAISS** vector index built over eight `.txt` knowledge-base documents (FAQ, pricing, refund policy, shipping policy, warranty, user manual, installation guide, and product catalog). If no LLM API key is configured, the system falls back to static templated responses so the app remains functional in a "demo mode."
+Retrieval is disabled by default. When enabled and indexed, the agents can use the eight text documents in `knowledge_base/`. Without a configured model client or after three failed attempts, `backend/agents/llm_client.py` can return a static template. A working health endpoint confirms database connectivity. It does not establish that a particular answer used retrieval or a live model.
 
 **Core capabilities:**
 - Keyword-first, LLM-refined intent and sentiment classification
@@ -334,6 +343,7 @@ Example response with retrieval disabled:
 ```json
 {
   "status": "ok",
+  "database": "connected",
   "app": "TechMart AI Support",
   "version": "1.0.0",
   "rag_enabled": false,
@@ -351,7 +361,8 @@ Example response with retrieval disabled:
 |---|---|---|---|
 | `SECRET_KEY` | JWT signing secret | **Yes** | `openssl rand -hex 32` output |
 | `DATABASE_URL` | DB connection string | No (defaults to local SQLite) | `postgresql://user:pass@host/db` |
-| `LLM_PROVIDER` | `groq` \| `openai` \| `ollama` \| unset (mock) | No | `groq` |
+| `LLM_PROVIDER` | Provider name. Defaults to `groq`. Also supports `openai` or `ollama`. | No | `groq` |
+| `RAG_ENABLED` | Enable retrieval and run `python setup.py` to build the index. | No | `false` |
 | `GROQ_API_KEY` | Groq API key | If using Groq | `gsk_...` |
 | `GROQ_MODEL` | Groq model name | No (defaults `llama-3.1-8b-instant`) | `llama-3.1-8b-instant` |
 | `OPENAI_API_KEY` | OpenAI API key | If using OpenAI | `sk-...` |

@@ -22,11 +22,13 @@ Distinguish generated replies, missing evidence and provider outages.
 
 Make the Vercel proxy and Render API reproducible in CI.
 
-- [ ] Add multi-stage Dockerfiles for the Next.js frontend and Python API, plus Docker Compose for PostgreSQL and a rebuildable index. Run the API as a non-root user. Separate index generation from web startup.
-- [ ] Create GitHub Actions jobs for Ruff, `python -m unittest test_readiness`, JavaScript lint, `npm ci`, `npm test` and `npm run build`. Also build from `frontend/` to exercise both Vercel root layouts.
+- [x] Add multi-stage Dockerfiles for the Next.js frontend and Python API, plus Docker Compose for PostgreSQL and a rebuildable index. Run the API as a non-root user. Separate index generation from web startup.
+- [x] Create GitHub Actions jobs for Ruff, `python -m unittest test_readiness`, JavaScript lint, `npm ci`, `npm test` and `npm run build`. Also build from `frontend/` to exercise both Vercel root layouts.
 - [ ] Test `frontend/next.config.js` against an isolated preview API. Check user registration, login, chat history, ticket creation and logout with outbound notifications disabled. Promote the Render service and Vercel client only after the proxy passes. Keep the prior API, index and client releases together for rollback.
 
 **Acceptance check** — A clean startup with empty storage initializes the schema. Both client builds pass the same session test. A broken database fails readiness with 503 and the previous release can load existing sessions.
+
+**Phase 2 implementation** — Actions exercise both build layouts against isolated PostgreSQL and check registration, login, history, tickets and clearing the session token. The lightweight production API does not load or rebuild an index.
 
 ## Phase 3 · Observability and benchmarking
 

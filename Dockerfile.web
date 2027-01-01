@@ -1,0 +1,17 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ ./
+ENV NEXT_PUBLIC_API_URL=http://api:8000/api NEXT_TELEMETRY_DISABLED=1
+RUN npm run build && npm prune --omit=dev
+
+FROM node:24-bookworm-slim
+WORKDIR /app
+COPY --from=build --chown=node /app/package.json /app/next.config.js ./
+COPY --from=build --chown=node /app/node_modules node_modules
+COPY --from=build --chown=node /app/.next .next
+ENV NODE_ENV=production NEXT_PUBLIC_API_URL=http://api:8000/api NEXT_TELEMETRY_DISABLED=1
+USER node
+EXPOSE 3000
+CMD ["npm","start"]

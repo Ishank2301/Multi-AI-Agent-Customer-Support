@@ -1,0 +1,52 @@
+name: Release checks
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install ruff
+      - name: Check backend
+        run: |
+          ruff check --select E9,F63,F7,F82 backend check_proxy.py
+          sed '/^sentence-transformers/d;/^secure-smtplib/d' requirements.txt > "$RUNNER_TEMP/web.txt"
+          pip install -r "$RUNNER_TEMP/web.txt"
+          DATABASE_URL=sqlite:// python -m unittest test_readiness test_setup
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci && npm test
+      - run: NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api npm run build
+      - name: Isolated PostgreSQL and container checks
+        run: |
+          export PG_TEST_PASSWORD="$(openssl rand -hex 24)"
+          docker compose up --wait db
+          port=$(docker compose port db 5432 | cut -d: -f2)
+          export TEST_DATABASE_URL="postgresql://ci:$PG_TEST_PASSWORD@127.0.0.1:$port/ci"
+          export SECRET_KEY="$(openssl rand -hex 40)"
+          TECHMART_TEST_DATABASE_URL="$TEST_DATABASE_URL" DATABASE_URL=sqlite:// python -m unittest test_hardening
+          docker compose up --build --wait api
+          (cd frontend && NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api ../node_modules/.bin/next start -p 3001) &
+          child=$!
+          curl --fail --retry 10 --retry-all-errors http://127.0.0.1:3001/api/health
+          python check_proxy.py 3001
+          kill "$child"
+          (cd frontend && npm ci && npx --yes eslint@9.39.1 pages services && NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api npm run build)
+          docker compose up --build --wait web
+          curl --fail --retry 10 --retry-all-errors http://127.0.0.1:3000/api/health
+          python check_proxy.py 3000

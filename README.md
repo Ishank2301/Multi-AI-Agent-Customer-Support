@@ -859,3 +859,9 @@ Built with FastAPI, Next.js, FAISS, and Sentence-Transformers.
 _If this project was useful, a ⭐ on the repository is appreciated._
 
 </div>
+
+## Containers and release checks
+
+Set fresh hexadecimal values for PG_TEST_PASSWORD and SECRET_KEY. Run `docker compose up --build --wait` and visit http://127.0.0.1:3000. The Next.js proxy routes to the internal API. No model, mail or messaging credentials are passed by Compose. Only use disposable accounts for the proxy tests.
+
+For approved local knowledge sources, run `docker compose --profile index run --build --rm reindex` separately. This optional job downloads model weights and writes a separate volume. The default API is lightweight with retrieval disabled. Keep an index snapshot with its compatible API image and Next.js deployment. Promote the Render API first after isolated checks, then point the Vercel client to the validated HTTPS origin. Roll back the index, API and proxy as a set.

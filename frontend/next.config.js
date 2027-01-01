@@ -15,7 +15,7 @@ function apiSettings(value) {
   }
   const segment = url.pathname.replace(/\/+$/, "") || "/api";
   const destination = url.origin + segment;
-  return url.protocol === "https:"
+  return url.protocol === "https:" || url.origin === "http://api:8000" || url.origin === "http://127.0.0.1:8000"
     ? { browser: "/api", destination }
     : { browser: destination };
 }

@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ci
+      POSTGRES_DB: ci
+      POSTGRES_PASSWORD: ${PG_TEST_PASSWORD:?set PG_TEST_PASSWORD to a disposable hexadecimal password}
+    healthcheck:
+      test: [CMD, pg_isready, -U, ci, -d, ci]
+      interval: 2s
+      retries: 30
+      timeout: 3s
+    volumes: ["records:/var/lib/postgresql/data"]
+    ports: ["127.0.0.1::5432"]
+  api:
+    build: {context: ., dockerfile: Dockerfile.api, target: server}
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgresql://ci:${PG_TEST_PASSWORD}@db/ci
+      SECRET_KEY: ${SECRET_KEY:-}
+      RAG_ENABLED: "false"
+      RAG_BUILD_ON_STARTUP: "false"
+    volumes:
+      - index:/app/backend/vectorstore
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 3s
+      timeout: 4s
+      retries: 40
+    ports: ["127.0.0.1:8000:8000"]
+  web:
+    build: {context: ., dockerfile: Dockerfile.web}
+    depends_on:
+      api: {condition: service_healthy}
+    ports: ["127.0.0.1:3000:3000"]
+  reindex:
+    profiles: [index]
+    build: {context: ., dockerfile: Dockerfile.api, target: indexer}
+    volumes:
+      - ./knowledge_base:/app/knowledge_base:ro
+      - index:/app/backend/vectorstore
+    environment:
+      RAG_ENABLED: "true"
+volumes:
+  records:
+  index:

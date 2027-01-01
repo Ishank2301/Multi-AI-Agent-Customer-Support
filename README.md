@@ -63,7 +63,7 @@ A FastAPI + Next.js customer support platform that routes customer messages to s
 
 TechMart AI Support is a customer support system built for a fictional electronics retailer, **TechMart Electronics**. Rather than a single monolithic chatbot prompt, it splits support work across five specialized agents (Billing, Technical, Product, Complaint, FAQ), each with its own system prompt, domain rules, and preferred knowledge-base sources.
 
-Retrieval is disabled by default. When enabled and indexed, the agents can use the eight text documents in `knowledge_base/`. Without a configured model client or after three failed attempts, `backend/agents/llm_client.py` can return a static template. A working health endpoint confirms database connectivity. It does not establish that a particular answer used retrieval or a live model.
+Retrieval is disabled by default. When enabled and indexed, the agents can use the eight text documents in `knowledge_base/`. Without a configured model or when the provider fails, the chat API returns HTTP 503 with `model_unavailable`. When retrieval is enabled but no valid source is available, the API returns `evidence_unavailable`. The draft stays available to retry. A confirmed human review request opens a ticket for the session. A working health endpoint confirms database connectivity. It does not establish that a particular answer used retrieval or a live model.
 
 **Core capabilities:**
 - Keyword-first, LLM-refined intent and sentiment classification
@@ -98,7 +98,7 @@ The frontend is deployed at **[multi-ai-agent-customer-support.vercel.app](https
 - ✅ Usage analytics dashboard endpoint (agent/intent/sentiment breakdowns, daily trend)
 - ✅ Admin endpoints for knowledge-base document upload and FAISS index rebuild
 - ✅ Configurable LLM provider — Groq, OpenAI, or local Ollama (OpenAI-compatible client)
-- ✅ Graceful "mock mode" fallback with templated responses when no LLM key is set
+- ✅ Explicit provider and evidence failures with retry and human review
 - ✅ SQLite by default, swappable to PostgreSQL via `DATABASE_URL`
 - ✅ Render deployment instructions in `DEPLOYMENT.md`
 
@@ -150,7 +150,7 @@ flowchart TD
 |---|---|
 | JWT Auth (`api/auth.py`) | Issues/validates bearer tokens, protects all non-auth routes |
 | SQLAlchemy ORM (`database/db.py`) | Users, sessions, messages, feedback, tickets, KB doc registry |
-| Rate Limiter (`api/routes.py`) | In-memory, 20 messages/minute per user |
+| Rate Limiter (`api/routes.py`) | Shared database, 20 attempts/minute per user |
 | Email Service (`api/email_service.py`) | SendGrid API primary, SMTP fallback, best-effort (never raises) |
 | WhatsApp Service (`api/whatsapp_service.py`) | Twilio WhatsApp API, best-effort |
 
@@ -225,13 +225,13 @@ Multi-Agent-AI-Customer-Support-Assistant-using-RAG-and-LLMs/
 │   │   ├── base.py                # BaseAgent — shared prompt building, language detection, RAG call
 │   │   ├── agents.py               # BillingAgent, TechnicalAgent, ProductAgent, ComplaintAgent, FAQAgent
 │   │   ├── router.py               # AgentRouter — intent/sentiment detection, agent dispatch
-│   │   └── llm_client.py           # LLMClient — Groq/OpenAI/Ollama wrapper + fallback templates
+│   │   └── llm_client.py           # LLMClient — Groq/OpenAI/Ollama wrapper + typed failure handling
 │   ├── rag/
 │   │   ├── document_processor.py   # .txt loading, chunking (600 chars, 80 overlap by default)
 │   │   ├── embeddings.py           # EmbeddingManager — sentence-transformers wrapper
 │   │   └── retriever.py            # FAISSRetriever — index build/reload/search
 │   ├── vectorstore/
-│   │   └── faiss_index/            # Persisted FAISS index (faiss.index, chunks.pkl)
+│   │   └── faiss_index/            # Persisted FAISS index (faiss.index, manifest.json)
 │   ├── api/
 │   │   ├── routes.py               # All HTTP endpoints (auth, chat, sessions, analytics, admin, tickets)
 │   │   ├── auth.py                 # JWT + bcrypt auth dependencies
@@ -286,7 +286,7 @@ Multi-Agent-AI-Customer-Support-Assistant-using-RAG-and-LLMs/
 
 - Python 3.11+
 - Node.js 22.12+ and npm
-- A Groq, OpenAI, or local Ollama endpoint (optional — the app runs in fallback/template mode without one)
+- A Groq, OpenAI, or local Ollama endpoint (required for AI replies, optional for account and session management)
 
 ### 1. Clone the repository
 
@@ -424,7 +424,7 @@ flowchart LR
     E --> F[all-MiniLM-L6-v2 SentenceTransformer]
     F --> G[Normalized float32 embeddings]
     G --> H[faiss.IndexFlatL2]
-    H --> I[Persisted: faiss.index + chunks.pkl]
+    H --> I[Persisted: faiss.index + manifest.json]
     I --> J[FAISSRetriever.retrieve at query time]
     J --> K[Top-K chunks + L2 distance scores]
     K --> L[format_context: labeled, source-tagged text block]
@@ -436,7 +436,7 @@ flowchart LR
 - **Chunking** (`document_processor.split_text`): fixed character window (`CHUNK_SIZE=600`, `CHUNK_OVERLAP=80` by default) that tries to break on the last `". "` within the final 150 characters, avoiding mid-sentence cuts where possible.
 - **Embeddings**: `sentence-transformers/all-MiniLM-L6-v2`, batch-encoded with `normalize_embeddings=True` so cosine similarity is well-approximated by the L2 index.
 - **Index**: `faiss.IndexFlatL2` — exact (not approximate) nearest-neighbor search, appropriate given the knowledge base's small size.
-- **Persistence**: the index (`faiss.index`) and chunk metadata (`chunks.pkl`) are saved under `backend/vectorstore/faiss_index/`. On startup, `main.py`'s lifespan hook reloads this from disk rather than rebuilding — rebuilding requires loading the embedding model, which the code avoids at startup to keep memory usage low. The index builds lazily on first use if no saved index is found.
+- **Persistence** — FAISS and a JSON manifest live in `backend/vectorstore/faiss_index/`. The manifest covers the document contents, embedding model, chunking settings and index bytes. Chunk references use the document filename and a zero-based position. Legacy pickle files are ignored. Rebuild the index after changes.
 - **Admin rebuild**: `POST /api/admin/knowledge-base/rebuild` forces a full re-embed and re-index from the current `.txt` files.
 
 ---
@@ -757,7 +757,7 @@ Please open an issue first for significant architectural changes (e.g. new agent
 <details>
 <summary><strong>Do I need an LLM API key to run this?</strong></summary>
 
-No. If `LLM_PROVIDER` is unset or the corresponding API key is missing, `LLMClient._get_client()` returns `None` and the app falls back to static, intent-keyed template responses defined in `llm_client.py`. This lets you run and demo the full app (auth, sessions, routing, tickets) without any external API cost.
+Yes for generated replies. Accounts, sessions and support tickets remain available without a model.
 </details>
 
 <details>
@@ -781,7 +781,7 @@ SQLite requires no external setup, which keeps local development and demos frict
 <details>
 <summary><strong>Why does the FAISS index not rebuild automatically on server startup?</strong></summary>
 
-`backend/main.py`'s lifespan hook only reloads a previously-built index from disk to keep startup memory usage low. The index builds lazily on first use if no saved index is found, or via the admin rebuild endpoint.
+Set `RAG_ENABLED=true` and `RAG_BUILD_ON_STARTUP=true` to load or build a verified index during startup. With startup indexing off, use the authenticated admin rebuild endpoint before asking for evidence.
 </details>
 
 <details>
@@ -793,7 +793,7 @@ SQLite requires no external setup, which keeps local development and demos frict
 <details>
 <summary><strong>Is there rate limiting?</strong></summary>
 
-Yes — 20 messages per minute per user, enforced in `routes.py`.
+Yes. The database records 20 chat attempts per user per rolling minute. PostgreSQL serializes claims using the user row. The next attempt removes expired records. Use PostgreSQL for multiple workers.
 </details>
 
 <details>
@@ -811,7 +811,7 @@ Yes. `backend/main.py` mounts a static file server at `/` if `frontend/out/` exi
 <details>
 <summary><strong>What happens if the LLM call fails mid-request?</strong></summary>
 
-`LLMClient.chat()` retries up to 3 times with increasing backoff (2s, then 4s). If all attempts fail, it falls back to the same static template responses used in mock mode, keyed off the last user message's keywords.
+The model client retries one transient failure with an eight-second attempt timeout. A 22-second deadline covers chat routing and generation together. Provider error bodies are omitted.
 </details>
 
 ---
@@ -822,7 +822,7 @@ Yes. `backend/main.py` mounts a static file server at `/` if `frontend/out/` exi
 |---|---|---|
 | Repeated sign-outs on restart | Missing or inconsistent signing key | Set one stable `SECRET_KEY` on all workers |
 | `rag_ready: false` in `/api/health` | FAISS index not yet built | Run `python setup.py`, or call `POST /api/admin/knowledge-base/rebuild` as an admin |
-| Chat responses are generic/templated regardless of question | No LLM provider configured, or API key invalid | Check `LLM_PROVIDER` and the matching `*_API_KEY` in `.env`; check backend logs for `LLM attempt` warnings |
+| Chat returns `model_unavailable` | No LLM provider configured, or API key invalid | Check `LLM_PROVIDER` and the matching `*_API_KEY` in `.env`; check the configured model and provider availability |
 | `401 Unauthorized` on every request | Missing or expired JWT | Re-authenticate via `/api/auth/login`; confirm the frontend is sending `Authorization: Bearer <token>` |
 | `429 Too Many Requests` | Rate limit hit (20 msgs/min) | Wait ~1 minute, or raise `max_messages` in `check_rate_limit` for local testing |
 | WhatsApp notifications never send | Twilio not configured, or user has no phone on file | Check `GET /api/whatsapp/status`; ensure `TWILIO_ACCOUNT_SID` starts with `AC` |

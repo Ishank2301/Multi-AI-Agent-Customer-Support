@@ -63,6 +63,15 @@ class User(Base):
     feedback = relationship("Feedback", back_populates="user")
 
 
+class ChatAttempt(Base):
+    """Sliding-window admission records shared by workers."""
+
+    __tablename__ = "chat_attempts"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+    created_at = Column(DateTime, nullable=False, index=True)
+
+
 class ChatSession(Base):
 
     __tablename__ = "chat_sessions"

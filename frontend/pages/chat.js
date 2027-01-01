@@ -2642,6 +2642,25 @@ export default function ChatPage() {
   const [messages, setMessages] = useState([]);
 
   const [input, setInput] = useState("");
+  const [failure, setFailure] = useState(null);
+  const [review, setReview] = useState("");
+  const [requesting, setRequesting] = useState(false);
+
+  const requestReview = async () => {
+    if (!currentSessionId || requesting || !window.confirm(
+      "Open a ticket for human review of this conversation? Unsent drafts and attachments stay on this device."
+    )) return;
+    setRequesting(true);
+    try {
+      const result = await chatAPI.escalate(currentSessionId);
+      setReview("Human review requested. Ticket " + result.reference);
+      setFailure(null);
+    } catch {
+      setReview("The ticket could not be confirmed. Please try again.");
+    } finally {
+      setRequesting(false);
+    }
+  };
 
   const [isTyping, setIsTyping] = useState(false);
 
@@ -2924,7 +2943,7 @@ export default function ChatPage() {
   
   const loadSession = useCallback(
     async (sessionId) => {
-      setCurrentSessionId(sessionId);
+      setFailure(null); setReview(""); setCurrentSessionId(sessionId);
 
       setSidebarOpen(false);
 
@@ -2947,7 +2966,7 @@ export default function ChatPage() {
 
     setSessions((prev) => [session, ...prev]);
 
-    setCurrentSessionId(session.id);
+    setFailure(null); setReview(""); setCurrentSessionId(session.id);
 
     setMessages([]);
 
@@ -2965,7 +2984,7 @@ export default function ChatPage() {
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
 
       if (sessionId === currentSessionId) {
-        setCurrentSessionId(null);
+        setFailure(null); setReview(""); setCurrentSessionId(null);
 
         setMessages([]);
       }
@@ -2986,6 +3005,8 @@ export default function ChatPage() {
 
     if (!messageText) return;
 
+    setFailure(null);
+    setReview("");
     setInput("");
 
     const userMsg = {
@@ -3023,7 +3044,7 @@ export default function ChatPage() {
       }
 
       
-      const updatedSessions = await sessionsAPI.list();
+      const updatedSessions = await sessionsAPI.list().catch(() => sessions);
       setSessions(updatedSessions);
 
       
@@ -3047,7 +3068,9 @@ export default function ChatPage() {
 
         role: "assistant",
 
-        content: res.response,
+        content: res.sources?.length
+          ? res.response + "\n\nSources — " + res.sources.join(", ")
+          : res.response,
 
         agent: res.agent,
 
@@ -3064,34 +3087,16 @@ export default function ChatPage() {
 
       setMessages((prev) => [...prev, aiMsg]);
     } catch (err) {
-      const isTimeout =
-        err.message.includes("timed out") || err.message.includes("timeout");
-
-      const errorMsg = isTimeout
-        ? "The response is taking longer than usual. Please try sending your message again."
-        : err.message.includes("Failed to fetch")
-          ? "Connection error. Please check your internet and try again."
-          : `Something went wrong: ${err.message}. Please try again.`;
-
-      setMessages((prev) => [
-        ...prev,
-
-        {
-          id: Date.now(),
-
-          role: "assistant",
-
-          content: `⚠️ ${errorMsg}`,
-
-          agent: "general",
-
-          timestamp: new Date().toISOString(),
-        },
-      ]);
+      const id = err.sessionId || currentSessionId;
+      if (err.sessionId) setCurrentSessionId(err.sessionId);
+      setMessages((prev) => prev.filter((item) => item.id !== userMsg.id));
+      setInput(text);
+      setAttachedFiles(attachedFiles);
+      setFailure({id, message: err.message || "Delivery could not be confirmed."});
     } finally {
       setIsTyping(false);
     }
-  }, [input, currentSessionId, isTyping]);
+  }, [input, currentSessionId, isTyping, attachedFiles, sessions]);
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -3164,12 +3169,12 @@ export default function ChatPage() {
           filteredSessions={filteredSessions}
           onDeleteAll={async () => {
             setSessions([]);
-            setCurrentSessionId(null);
+            setFailure(null); setReview(""); setCurrentSessionId(null);
             setMessages([]);
           }}
           onArchiveAll={async () => {
             setSessions([]);
-            setCurrentSessionId(null);
+            setFailure(null); setReview(""); setCurrentSessionId(null);
             setMessages([]);
           }}
         />
@@ -3320,44 +3325,8 @@ export default function ChatPage() {
             {currentSessionId && !showAnalytics && (
               <button
                 className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-orange-600 px-3 py-1.5 rounded-lg hover:bg-orange-50 border border-slate-200 hover:border-orange-200 transition-all"
-                onClick={async () => {
-                  const confirmed = window.confirm(
-                    "Escalate to a human agent?\n\nA TechMart specialist will contact you within 2 business hours.",
-                  );
-
-                  if (confirmed) {
-                    try {
-                      const apiUrl = API_BASE;
-
-                      const token = localStorage.getItem("techmart_token");
-
-                      const res = await fetch(
-                        `${apiUrl}/escalate?session_id=${currentSessionId}`,
-
-                        {
-                          method: "POST",
-
-                          headers: { Authorization: `Bearer ${token}` },
-                        },
-                      );
-
-                      const data = await res.json();
-
-                      const history =
-                        await sessionsAPI.getHistory(currentSessionId);
-
-                      setMessages(history.messages || []);
-
-                      alert(
-                        `✅ Escalated Successfully!\n\nReference: ${data.reference}\n\nA human agent will contact you at your registered email within 2 business hours.\n\nOr call: 1-800-TECHMART`,
-                      );
-                    } catch (err) {
-                      alert(
-                        "Escalation failed. Please call 1-800-TECHMART directly.",
-                      );
-                    }
-                  }
-                }}
+                disabled={requesting}
+                onClick={requestReview}
                 title="Escalate to human agent"
               >
                 <svg
@@ -3616,8 +3585,19 @@ export default function ChatPage() {
                   </div>
                 )}
 
+                {review && <p role="status" className="max-w-3xl mx-auto mb-2 text-sm break-words">{review}</p>}
+                {failure && failure.id === currentSessionId && (
+                  <div role="alert" className="max-w-3xl mx-auto mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+                    <p>{failure.message}</p>
+                    <div className="flex flex-wrap gap-4 mt-2 font-semibold">
+                      <button type="button" className="underline" disabled={isTyping} onClick={sendMessage}>Retry</button>
+                      {currentSessionId && <button type="button" className="underline" disabled={requesting} onClick={requestReview}>Request human review</button>}
+                    </div>
+                  </div>
+                )}
                 <div className="max-w-3xl mx-auto flex items-end gap-3">
                   <textarea
+                    disabled={isTyping}
                     ref={inputRef}
                     className="chat-input"
                     rows={1}

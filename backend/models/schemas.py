@@ -97,6 +97,7 @@ class ChatResponse(BaseModel):
     response_time_ms: float
 
     context_retrieved: bool
+    sources: list[str]
 
     timestamp: datetime
 

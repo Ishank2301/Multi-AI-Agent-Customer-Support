@@ -86,7 +86,7 @@ def get_embedding_manager(model_name: str = "all-MiniLM-L6-v2") -> EmbeddingMana
 
     global _embedding_manager
 
-    if _embedding_manager is None:
+    if _embedding_manager is None or _embedding_manager.model_name != model_name:
 
         _embedding_manager = EmbeddingManager(model_name)
 

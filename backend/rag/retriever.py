@@ -4,11 +4,9 @@ Builds and queries a FAISS index over knowledge-base chunks.
 """
 
 import logging
-import os
-import pickle
-from pathlib import Path
-from typing import List, Optional, Tuple
-import numpy as np
+import json
+from hashlib import sha256
+from typing import List, Optional
 from ..config import settings
 from .document_processor import TextChunk, load_knowledge_base
 from .embeddings import EmbeddingManager, get_embedding_manager
@@ -53,7 +51,8 @@ class FAISSRetriever:
 
         self._index_path = settings.VECTOR_STORE_PATH / "faiss.index"
 
-        self._chunks_path = settings.VECTOR_STORE_PATH / "chunks.pkl"
+        self._manifest_path = settings.VECTOR_STORE_PATH / "manifest.json"
+        self._manifest = None
 
                 
 
@@ -63,6 +62,8 @@ class FAISSRetriever:
         Returns stats dict.
         """
 
+        self._ready = False
+        provenance = self._provenance()
         import faiss
 
         self.embedder = get_embedding_manager(settings.EMBEDDING_MODEL)
@@ -71,7 +72,7 @@ class FAISSRetriever:
         if (
             not force_rebuild
             and self._index_path.exists()
-            and self._chunks_path.exists()
+            and self._manifest_path.exists()
         ):
 
             try:
@@ -130,7 +131,7 @@ class FAISSRetriever:
         self.index.add(embeddings)
 
                          
-        self._save_to_disk()
+        self._save_to_disk(provenance)
 
         self._ready = True
 
@@ -158,7 +159,7 @@ class FAISSRetriever:
         Optionally filter to a specific source document.
         """
 
-        if not self._ready or self.index is None:
+        if not self.is_ready or self.index is None:
 
             logger.warning("Retriever not ready. Call build_index() first.")
 
@@ -255,7 +256,12 @@ class FAISSRetriever:
     @property
     def is_ready(self) -> bool:
 
-        return self._ready
+        if not self._ready:
+            return False
+        try:
+            return self._manifest == self._validated_manifest()
+        except (OSError, ValueError):
+            return False
 
     @property
     def chunk_count(self) -> int:
@@ -264,34 +270,52 @@ class FAISSRetriever:
 
                      
 
-    def _save_to_disk(self):
+    @staticmethod
+    def _provenance():
+        return {
+            "version": 1,
+            "model": settings.EMBEDDING_MODEL,
+            "chunk_size": settings.CHUNK_SIZE,
+            "overlap": settings.CHUNK_OVERLAP,
+            "documents": {
+                path.name: sha256(path.read_bytes()).hexdigest()
+                for path in sorted(settings.KNOWLEDGE_BASE_DIR.glob("*.txt"))
+            },
+        }
 
+    def _validated_manifest(self):
+        manifest = json.loads(self._manifest_path.read_text(encoding="utf8"))
+        expected = self._provenance()
+        expected["index"] = sha256(self._index_path.read_bytes()).hexdigest()
+        if manifest != expected or not expected["documents"]:
+            raise ValueError("Knowledge index has changed")
+        return manifest
+
+    def _save_to_disk(self, provenance):
         import faiss
 
+        if self._provenance() != provenance:
+            raise ValueError("Documents changed during indexing")
+        if {c.source + ".txt" for c in self.chunks} != set(provenance["documents"]):
+            raise ValueError("Some documents could not be indexed")
         self._index_path.parent.mkdir(parents=True, exist_ok=True)
-
         faiss.write_index(self.index, str(self._index_path))
-
-        with open(self._chunks_path, "wb") as f:
-
-            pickle.dump(self.chunks, f)
-
-        logger.info(f"FAISS index saved to {self._index_path}")
+        provenance["index"] = sha256(self._index_path.read_bytes()).hexdigest()
+        self._manifest_path.write_text(json.dumps(provenance, sort_keys=True), encoding="utf8")
+        self._manifest = provenance
 
     def _load_from_disk(self):
-
         import faiss
 
+        self._manifest = self._validated_manifest()
         self.index = faiss.read_index(str(self._index_path))
+        self.chunks, _ = load_knowledge_base(
+            settings.KNOWLEDGE_BASE_DIR, settings.CHUNK_SIZE, settings.CHUNK_OVERLAP,
+        )
+        if not self.chunks or len(self.chunks) != self.index.ntotal:
+            raise ValueError("Document and index sizes differ")
 
-        with open(self._chunks_path, "rb") as f:
 
-            self.chunks = pickle.load(f)
-
-        self.embedder = get_embedding_manager(settings.EMBEDDING_MODEL)
-
-
-                        
 _retriever: Optional[FAISSRetriever] = None
 
 

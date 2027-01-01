@@ -413,9 +413,8 @@ class AgentRouter:
 
                 return llm_result
 
-        except Exception as e:
-
-            logger.warning(f"LLM intent detection failed, using keywords: {e}")
+        except Exception:
+            logger.warning("LLM intent detection failed, using keywords")
 
         return keyword_result
 
@@ -620,7 +619,7 @@ class AgentRouter:
 
         except json.JSONDecodeError:
 
-            logger.warning(f"LLM returned invalid JSON: {raw[:100]}")
+            logger.warning("Invalid classification response")
 
             raise ValueError("Invalid JSON from LLM")
 

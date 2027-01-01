@@ -1,4 +1,3 @@
-
 export const API_BASE = process.env.TECHMART_BROWSER_API || "http://localhost:8000/api";
 
 
@@ -47,7 +46,14 @@ async function apiFetch(endpoint, options = {}) {
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.detail || data.message || "Request failed");
+      if (response.status === 503 && data.detail?.code) {
+        const err = new Error(data.detail.code === "evidence_unavailable"
+          ? "Knowledge sources are unavailable. Your draft is preserved."
+          : "AI support is unavailable. Your draft is preserved.");
+        err.sessionId = data.detail.session_id;
+        throw err;
+      }
+      throw new Error(typeof data.detail === "string" ? data.detail : "Request failed");
     }
 
     return data;
@@ -142,6 +148,9 @@ export const sessionsAPI = {
 
 
 export const chatAPI = {
+  async escalate(sessionId) {
+    return apiFetch(`/escalate?session_id=${encodeURIComponent(sessionId)}`, {method: "POST"});
+  },
   async sendMessage(message, sessionId = null) {
     return apiFetch("/chat", {
       method: "POST",

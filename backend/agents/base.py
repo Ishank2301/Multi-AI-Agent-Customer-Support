@@ -4,7 +4,7 @@ import logging
 from typing import List, Optional
 from ..config import settings
 from ..rag.retriever import FAISSRetriever, RetrievalResult, get_retriever
-from .llm_client import LLMClient, get_llm_client
+from .llm_client import LLMClient, ReplyUnavailable, get_llm_client
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +109,8 @@ class BaseAgent:
         )
 
                                                                 
+        if settings.RAG_ENABLED and not retrieved:
+            raise ReplyUnavailable("evidence_unavailable")
         messages = self._build_messages(user_message, history, context)
 
                                                     
@@ -256,7 +258,7 @@ class BaseAgent:
 
         context = self._retriever.format_context(results)
 
-        sources = list({r.source for r in results})
+        sources = [f"{r.source}.txt#{r.chunk_id}" for r in results]
 
         return context, sources, True
 

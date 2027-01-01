@@ -3,13 +3,14 @@ TechMart AI Support — API Routes
 """
 
 import time
-from collections import defaultdict
+import asyncio
 from datetime import datetime, timedelta
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from ..agents.router import get_router
+from ..agents.llm_client import ReplyUnavailable
 from ..api.auth import (
     create_access_token,
     get_admin_user,
@@ -19,6 +20,7 @@ from ..api.auth import (
 )
 from ..config import settings
 from ..database.db import (
+    ChatAttempt,
     ChatSession,
     Feedback,
     KnowledgeBaseDoc,
@@ -67,32 +69,20 @@ router = APIRouter()
 
 
                                
-_message_counts = defaultdict(list)
-
-
 def check_rate_limit(
-    user_id: str, max_messages: int = 20, window_minutes: int = 1
+    db: Session, user_id: str, max_messages: int = 20, window_minutes: int = 1
 ) -> bool:
-    """Returns True if allowed, False if rate limited."""
-
+    """Reserve an attempt before generation, serialized per user on PostgreSQL."""
+    db.query(User.id).filter(User.id == user_id).with_for_update().one()
     now = datetime.utcnow()
-
-    window_start = now - timedelta(minutes=window_minutes)
-
-    _message_counts[user_id] = [t for t in _message_counts[user_id] if t > window_start]
-
-    if len(_message_counts[user_id]) >= max_messages:
-
-        return False
-
-    _message_counts[user_id].append(now)
-
-    return True
-
-
-                                                                                
-       
-                                                                                
+    db.query(ChatAttempt).filter(
+        ChatAttempt.created_at <= now - timedelta(minutes=window_minutes)
+    ).delete(synchronize_session=False)
+    allowed = db.query(ChatAttempt).filter(ChatAttempt.user_id == user_id).count() < max_messages
+    if allowed:
+        db.add(ChatAttempt(user_id=user_id, created_at=now))
+    db.commit()
+    return allowed
 
 
 @router.post("/auth/register", response_model=TokenResponse, tags=["Auth"])
@@ -210,6 +200,7 @@ async def delete_session(
         db.query(ChatSession)
         .filter(
             ChatSession.id == session_id,
+            ChatSession.is_active.is_(True),
             ChatSession.user_id == current_user.id,
         )
         .first()
@@ -240,6 +231,7 @@ async def get_session_history(
         db.query(ChatSession)
         .filter(
             ChatSession.id == session_id,
+            ChatSession.is_active.is_(True),
             ChatSession.user_id == current_user.id,
         )
         .first()
@@ -269,7 +261,7 @@ async def chat(
     """
 
                                                 
-    if not check_rate_limit(current_user.id):
+    if not check_rate_limit(db, current_user.id):
 
         raise HTTPException(
             status_code=429,
@@ -283,6 +275,7 @@ async def chat(
             db.query(ChatSession)
             .filter(
                 ChatSession.id == payload.session_id,
+                ChatSession.is_active.is_(True),
                 ChatSession.user_id == current_user.id,
             )
             .first()
@@ -328,17 +321,24 @@ async def chat(
         sentiment_score=_detected.get("sentiment_score", 0.0),
     )
 
-    db.add(user_msg)
-
-    db.commit()
-
-                                   
     start_ms = time.time() * 1000
-
-    router_obj = get_router()
-
-    result = await router_obj.route(payload.message, history)
-
+    # Keep failed attempts out of history so retrying does not duplicate a turn.
+    session_id = session.id
+    owner = current_user.id
+    db.rollback()
+    try:
+        result = await asyncio.wait_for(get_router().route(payload.message, history), timeout=22)
+    except (ReplyUnavailable, asyncio.TimeoutError) as exc:
+        raise HTTPException(503, detail={
+            "code": getattr(exc, "code", "model_unavailable"),
+            "session_id": session_id,
+        }) from None
+    session = db.query(ChatSession).filter_by(
+        id=session_id, user_id=owner, is_active=True
+    ).with_for_update().first()
+    if not session:
+        raise HTTPException(404, "Session not found")
+    db.add(user_msg)
     elapsed_ms = time.time() * 1000 - start_ms
 
                                 
@@ -493,6 +493,7 @@ async def chat(
         response_time_ms=elapsed_ms,
         context_retrieved=result.get("context_retrieved", False),
         timestamp=assistant_msg.timestamp,
+        sources=result.get("sources", []),
     )
 
 
@@ -515,6 +516,7 @@ async def get_session_summary(
         db.query(ChatSession)
         .filter(
             ChatSession.id == session_id,
+            ChatSession.is_active.is_(True),
             ChatSession.user_id == current_user.id,
         )
         .first()
@@ -553,7 +555,10 @@ async def get_session_summary(
 
     llm = get_llm_client()
 
-    summary = await llm.complete(prompt, max_tokens=200)
+    try:
+        summary = await llm.complete(prompt, max_tokens=200)
+    except ReplyUnavailable:
+        raise HTTPException(503, "Summary service unavailable") from None
 
                        
     session.summary = summary
@@ -580,6 +585,7 @@ async def submit_feedback(
         db.query(ChatSession)
         .filter(
             ChatSession.id == payload.session_id,
+            ChatSession.is_active.is_(True),
             ChatSession.user_id == current_user.id,
         )
         .first()
@@ -833,6 +839,10 @@ async def create_ticket(
     db: Session = Depends(get_db),
 ):
     """Manually create a support ticket."""
+    if not db.query(ChatSession.id).filter_by(
+        id=session_id, user_id=current_user.id, is_active=True,
+    ).first():
+        raise HTTPException(404, "Session not found")
 
     import random
 
@@ -895,7 +905,7 @@ async def escalate_to_human(
 
     session = (
         db.query(ChatSession)
-        .filter(ChatSession.id == session_id, ChatSession.user_id == current_user.id)
+        .filter(ChatSession.id == session_id, ChatSession.is_active.is_(True), ChatSession.user_id == current_user.id)
         .first()
     )
 
@@ -903,20 +913,20 @@ async def escalate_to_human(
 
         raise HTTPException(status_code=404, detail="Session not found")
 
-    reference = f"ESC-{session_id[:8].upper()}"
-
-                                    
+    reference = f"ESC-{session_id.upper()}"
+    existing = db.query(SupportTicket).filter_by(
+        ticket_number=reference, user_id=current_user.id,
+    ).first()
+    if existing:
+        return {"escalated": True, "reference": reference, "message": "Review already requested."}
+    db.add(SupportTicket(
+        user_id=current_user.id, session_id=session_id, ticket_number=reference,
+        subject=session.title or "Customer requested human review", priority="high",
+    ))
     escalation_msg = Message(
         session_id=session_id,
         role="assistant",
-        content=(
-            f"I understand you'd like to speak with a human agent."
-            f"Your case has been escalated (Reference: {reference})."
-            f"A TechMart support specialist will contact you at"
-            f"{current_user.email} within 2 business hours."
-            f"You can also call us directly at 1-800-TECHMART."
-            f"Thank you for your patience."
-        ),
+        content=f"Human review requested. Ticket {reference}.",
         agent="escalation",
         intent="escalation",
     )
@@ -947,7 +957,7 @@ async def escalate_to_human(
     return {
         "escalated": True,
         "reference": reference,
-        "message": "A human agent will contact you within 2 business hours.",
+        "message": "Human review requested.",
         "contact_email": current_user.email,
         "email_sent": email_result["customer_email_sent"],
         "whatsapp_sent": whatsapp_sent,
@@ -1009,13 +1019,13 @@ async def archive_session(
         db.query(ChatSession)
         .filter(
             ChatSession.id == session_id,
+            ChatSession.is_active.is_(True),
             ChatSession.user_id == current_user.id,
         )
         .first()
     )
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    session.is_archived = True
     session.is_active = False
     db.commit()
     return SuccessResponse(message="Conversation archived")
@@ -1056,4 +1066,6 @@ def health_check(db: Session = Depends(get_db)):
         "rag_ready": retriever.is_ready,
         "knowledge_chunks": retriever.chunk_count,
         "llm_provider": settings.LLM_PROVIDER,
+        "model_configured": bool(settings.get_llm_config().get("api_key")),
+        "chat_failure_mode": "explicit",
     }

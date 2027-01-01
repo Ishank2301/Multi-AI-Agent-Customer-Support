@@ -59,6 +59,8 @@ def split_text(
     Tries to break on sentence boundaries ('. ') when possible.
     """
 
+    if not 0 <= chunk_overlap < chunk_size:
+        raise ValueError("Expected 0 <= overlap < chunk size")
     chunks: List[str] = []
 
     start = 0
@@ -75,7 +77,7 @@ def split_text(
                                                               
             look_back = text.rfind(". ", max(start, end - 150), end)
 
-            if look_back != -1:
+            if look_back != -1 and look_back + 2 > start + chunk_overlap:
 
                 end = look_back + 2                                
 
@@ -85,6 +87,8 @@ def split_text(
 
             chunks.append(chunk)
 
+        if end >= text_len:
+            break
         start = end - chunk_overlap                               
 
     return chunks

@@ -2,7 +2,7 @@
 
 [Setup and current behavior](README.md) · [Live application](https://multi-ai-agent-customer-support.vercel.app/) · [API health](https://multi-ai-agent-customer-support.vercel.app/api/health)
 
-The Next.js login screen queries the FastAPI service through a same-origin proxy. The API checks the user and session tables. Retrieval defaults to disabled and a template can be returned when the model client is unavailable. Treat database health, retrieval readiness and model access as separate checks.
+The Next.js login screen queries the FastAPI service through a same-origin proxy. The API checks the user and session tables. Retrieval defaults to disabled. Chat reports generation and evidence failures explicitly. Treat database health, retrieval readiness and model access as separate checks.
 
 The tasks below are proposed work. Complete each phase’s checks before expanding the release.
 
@@ -10,11 +10,13 @@ The tasks below are proposed work. Complete each phase’s checks before expandi
 
 Distinguish generated replies, missing evidence and provider outages.
 
-- [ ] Replace silent production templates in `backend/agents/llm_client.py` with a typed unavailable result. Show retry and human escalation in `frontend/pages/chat.js`. Bound retries to transient errors and mask provider exception bodies.
-- [ ] In `backend/rag/retriever.py`, tie each index to document hashes, embedding model and chunking settings. Check the manifest before serving citations. Reject a missing or stale index when retrieval is required.
-- [ ] In `backend/api/routes.py`, reconcile the single-session and archive-all flags. Test authorization for archived sessions and move per-user limits from process memory to shared storage before adding replicas.
+- [x] Replace silent production templates in `backend/agents/llm_client.py` with a typed unavailable result. Show retry and human escalation in `frontend/pages/chat.js`. Bound retries to transient errors and mask provider exception bodies.
+- [x] In `backend/rag/retriever.py`, tie each index to document hashes, embedding model and chunking settings. Check the manifest before serving citations. Reject a missing or stale index when retrieval is required.
+- [x] In `backend/api/routes.py`, reconcile the single-session and archive-all flags. Test authorization for archived sessions and move per-user limits from process memory to shared storage before adding replicas.
 
 **Acceptance check** — With no key and no index, a test account sees an explicit unavailable state. With a valid index, cited chunks resolve to their source. Archive-all and single archive produce equivalent session state.
+
+**Phase 1 verification** — Run `python -m unittest test_hardening test_setup test_readiness` and `npm test`. Set `TECHMART_TEST_DATABASE_URL` only to an isolated disposable database. The suite tests unavailable replies, bounded retries, archived session access, shared limits and FAISS provenance with a deterministic test embedder.
 
 ## Phase 2 · Production infrastructure and CI/CD
 

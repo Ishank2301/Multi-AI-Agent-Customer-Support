@@ -6,6 +6,7 @@ import time
 import asyncio
 from datetime import datetime, timedelta
 from typing import List, Optional
+from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session

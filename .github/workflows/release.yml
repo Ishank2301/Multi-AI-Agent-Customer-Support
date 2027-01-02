@@ -25,7 +25,7 @@ jobs:
         run: |
           ruff check --select E9,F63,F7,F82 backend check_proxy.py
           sed '/^sentence-transformers/d;/^secure-smtplib/d' requirements.txt > "$RUNNER_TEMP/web.txt"
-          pip install -r "$RUNNER_TEMP/web.txt" "psycopg[binary]>=3.2,<4"
+          pip install -r "$RUNNER_TEMP/web.txt"
           DATABASE_URL=sqlite:// python -m unittest test_readiness test_setup
       - uses: actions/setup-node@v4
         with:
@@ -40,7 +40,10 @@ jobs:
           export TEST_DATABASE_URL="postgresql://ci:$PG_TEST_PASSWORD@127.0.0.1:$port/ci"
           export SECRET_KEY="$(openssl rand -hex 40)"
           TECHMART_TEST_DATABASE_URL="$TEST_DATABASE_URL" DATABASE_URL=sqlite:// python -m unittest test_hardening
-          docker compose up --build --wait api
+          if ! docker compose up --build --wait api; then
+            docker compose logs --tail 60 api
+            exit 1
+          fi
           (cd frontend && NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api ../node_modules/.bin/next start -p 3001) &
           child=$!
           curl --fail --retry 10 --retry-all-errors http://127.0.0.1:3001/api/health

@@ -17,7 +17,7 @@ services:
     depends_on:
       db: {condition: service_healthy}
     environment:
-      DATABASE_URL: postgresql://ci:${PG_TEST_PASSWORD}@db/ci
+      DATABASE_URL: postgresql+psycopg://ci:${PG_TEST_PASSWORD}@db/ci
       SECRET_KEY: ${SECRET_KEY:-}
       RAG_ENABLED: "false"
       RAG_BUILD_ON_STARTUP: "false"

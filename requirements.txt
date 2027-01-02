@@ -9,6 +9,7 @@ python-multipart
 # Database
 sqlalchemy
 psycopg2-binary
+psycopg[binary]>=3.2,<4
 
 # Authentication
 python-jose[cryptography]

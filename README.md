@@ -204,7 +204,7 @@ sequenceDiagram
 | Embeddings | `sentence-transformers` (`all-MiniLM-L6-v2`) | Text-to-vector embedding for RAG |
 | Vector Store | FAISS (`faiss-cpu`, `IndexFlatL2`) | Exact nearest-neighbor semantic search |
 | Database ORM | SQLAlchemy 2.0 | Users, sessions, messages, tickets, feedback |
-| Database Engine | SQLite (default) / PostgreSQL (`psycopg2-binary`) | Persistence, selected via `DATABASE_URL` |
+| Database Engine | SQLite (default) / PostgreSQL (`psycopg` 3 or explicit `psycopg2` URLs) | Persistence, selected via `DATABASE_URL` |
 | Auth | `python-jose` (JWT), `passlib[bcrypt]` | Token issuance/validation, password hashing |
 | Email | SendGrid HTTP API (primary), SMTP (fallback) | Ticket & escalation notifications |
 | Messaging | Twilio (`twilio` SDK) | WhatsApp notifications |

@@ -25,7 +25,7 @@ jobs:
         run: |
           ruff check --select E9,F63,F7,F82 backend check_proxy.py
           sed '/^sentence-transformers/d;/^secure-smtplib/d' requirements.txt > "$RUNNER_TEMP/web.txt"
-          pip install -r "$RUNNER_TEMP/web.txt"
+          pip install -r "$RUNNER_TEMP/web.txt" "psycopg[binary]>=3.2,<4"
           DATABASE_URL=sqlite:// python -m unittest test_readiness test_setup
       - uses: actions/setup-node@v4
         with:
